@@ -47,14 +47,14 @@ export const handler: Handlers['GenerateWeeklyDigest'] = async (event, { state, 
     Highlight that the community is active. Mention the contributors.
     `;
 
-    const digestContent = await ai.generatePost(context, 'twitter');
+    const digestContent = await ai.generatePost(context, 'discord');
 
     // 3. Create Draft
     const draftId = randomUUID();
     const newDraft: Draft = {
         id: draftId,
         content: digestContent,
-        platform: 'twitter',
+        platform: 'discord',
         status: 'draft',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
