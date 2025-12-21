@@ -15,7 +15,7 @@ export const config: EventConfig = {
 export const handler: Handlers['AnalyzePR'] = async (input, { logger, emit, state }) => {
     const payload = input as GithubPRMergedPayload;
 
-    logger.info("payload received", payload)
+    logger.info("payload received", { title: payload.title, url: payload.url });
 
     logger.info("Analyzing PR for content potential", { title: payload.title });
 
@@ -88,15 +88,10 @@ export const handler: Handlers['AnalyzePR'] = async (input, { logger, emit, stat
             type: 'pr'
         };
 
-        // We'll store queue items in a list or collection
-        // 'weekly_queue' can be a list ID, but Motia K/V usually stores items individually
-        // To scan them later, we might want to prefix the key or use a different 'bucket' concept if available.
-        // Assuming 'weekly_queue' usage similar to drafts.
         await state.set('weekly_queue', itemId, queueItem);
 
         logger.info("Hype score low. Added to weekly queue.", { itemId });
 
-        // Optional: Emit event for observability
         await emit({
             topic: 'item.queued', // We didn't define this in types but it's useful
             data: queueItem

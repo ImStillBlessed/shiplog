@@ -14,7 +14,7 @@ export const config: ApiRouteConfig = {
         pull_request: z.object({
             merged: z.boolean().optional(),
             title: z.string(),
-            body: z.string().nullable(),
+            // body: z.string().nullable(), // Removed to reduce payload size
             html_url: z.string(),
             url: z.string(),
             number: z.number(),
@@ -25,15 +25,16 @@ export const config: ApiRouteConfig = {
         release: z.object({
             tag_name: z.string(),
             name: z.string().nullable(),
-            body: z.string().nullable(),
+            // body: z.string().nullable(), // Removed to reduce payload size
             html_url: z.string(),
+            url: z.string(),
             author: z.object({
                 login: z.string(),
             }),
         }).optional(),
         issue: z.object({
             title: z.string(),
-            body: z.string().nullable(),
+            // body: z.string().nullable(), // Removed to reduce payload size
             html_url: z.string(),
             url: z.string(),
             number: z.number(),
@@ -75,9 +76,10 @@ export const handler: Handlers['GithubWebhook'] = async (req, { emit, logger }) 
             url: pr.html_url
         });
 
-        // Fetch comments and files
+        // Fetch comments, files, and body
         let comments: string[] = [];
         let files: { name: string; patch?: string }[] = [];
+        let prBody = '';
 
         try {
             if (process.env.GITHUB_TOKEN) {
@@ -91,11 +93,17 @@ export const handler: Handlers['GithubWebhook'] = async (req, { emit, logger }) 
                 const issueCommentsUrl = pr.url.replace('/pulls/', '/issues/') + '/comments';
                 const filesUrl = `${pr.url}/files`;
 
-                const [reviewCommentsRes, issueCommentsRes, filesRes] = await Promise.all([
+                const [reviewCommentsRes, issueCommentsRes, filesRes, prRes] = await Promise.all([
                     fetch(reviewCommentsUrl, { headers }),
                     fetch(issueCommentsUrl, { headers }),
-                    fetch(filesUrl, { headers })
+                    fetch(filesUrl, { headers }),
+                    fetch(pr.url, { headers })
                 ]);
+
+                if (prRes.ok) {
+                    const prData = await prRes.json() as any;
+                    prBody = prData.body || '';
+                }
 
                 if (reviewCommentsRes.ok) {
                     const data = await reviewCommentsRes.json() as any[];
@@ -107,11 +115,15 @@ export const handler: Handlers['GithubWebhook'] = async (req, { emit, logger }) 
                 }
                 if (filesRes.ok) {
                     const data = await filesRes.json() as any[];
-                    files = data.map((f: any) => ({ name: f.filename, patch: f.patch }));
+                    // Limit to 10 files and truncate patches to avoid payload size issues
+                    files = data.slice(0, 10).map((f: any) => ({ 
+                        name: f.filename, 
+                        patch: f.patch ? f.patch.substring(0, 2000) : undefined 
+                    }));
                 }
             }
         } catch (e) {
-            logger.error("Failed to fetch PR details", { error: e });
+            logger.error("Body fetch PR details", { error: e });
         }
 
         await emit({
@@ -148,12 +160,30 @@ export const handler: Handlers['GithubWebhook'] = async (req, { emit, logger }) 
             author: release.author.login
         });
 
+        let releaseBody = '';
+        try {
+            if (process.env.GITHUB_TOKEN) {
+                const headers = {
+                    'Authorization': `token ${process.env.GITHUB_TOKEN}`,
+                    'Accept': 'application/vnd.github.v3+json',
+                    'User-Agent': 'Shiplog-Bot'
+                };
+                const res = await fetch(release.url, { headers });
+                if (res.ok) {
+                    const data = await res.json() as any;
+                    releaseBody = data.body || '';
+                }
+            }
+        } catch (e) {
+            logger.error("Failed to fetch release details", { error: e });
+        }
+
         await emit({
             topic: 'github.release_published',
             data: {
                 tagName: release.tag_name,
                 name: release.name || release.tag_name,
-                body: release.body || '',
+                body: releaseBody,
                 url: release.html_url,
                 author: release.author.login,
                 repository: req.body.repository.full_name,
@@ -182,6 +212,7 @@ export const handler: Handlers['GithubWebhook'] = async (req, { emit, logger }) 
         });
 
         let comments: string[] = [];
+        let issueBody = '';
         try {
             if (process.env.GITHUB_TOKEN) {
                 const headers = {
@@ -190,21 +221,30 @@ export const handler: Handlers['GithubWebhook'] = async (req, { emit, logger }) 
                     'User-Agent': 'Shiplog-Bot'
                 };
                 const commentsUrl = `${issue.url}/comments`;
-                const res = await fetch(commentsUrl, { headers });
-                if (res.ok) {
-                    const data = await res.json() as any[];
+                
+                const [commentsRes, issueRes] = await Promise.all([
+                    fetch(commentsUrl, { headers }),
+                    fetch(issue.url, { headers })
+                ]);
+
+                if (commentsRes.ok) {
+                    const data = await commentsRes.json() as any[];
                     comments = data.map((c: any) => `[Comment] ${c.user.login}: ${c.body}`);
+                }
+                if (issueRes.ok) {
+                    const data = await issueRes.json() as any;
+                    issueBody = data.body || '';
                 }
             }
         } catch (e) {
-            logger.error("Failed to fetch issue comments", { error: e });
+            logger.error("Failed to fetch issue details", { error: e });
         }
 
         await emit({
             topic: 'github.issue_closed',
             data: {
                 title: issue.title,
-                body: issue.body || '',
+                body: issueBody,
                 url: issue.html_url,
                 number: issue.number,
                 state: 'closed',
