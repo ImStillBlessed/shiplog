@@ -1,6 +1,6 @@
 import type { EventConfig, Handlers } from "motia";
 import { GeminiClient } from "../lib/gemini";
-import { GithubPRMergedPayload, Draft, WeeklyQueueItem } from "../types";
+import { GithubPRMergedPayload, Draft, WeeklyQueueItem, AnalyzedEvent } from "../types";
 import { randomUUID } from "node:crypto";
 
 export const config: EventConfig = {
@@ -12,8 +12,10 @@ export const config: EventConfig = {
     flows: ['github-flow'],
 }
 
-export const handler: Handlers['AnalyzePR'] = async (event, { logger, emit, state }) => {
-    const payload = event.data as GithubPRMergedPayload;
+export const handler: Handlers['AnalyzePR'] = async (input, { logger, emit, state }) => {
+    const payload = input as GithubPRMergedPayload;
+
+    logger.info("payload received", payload)
 
     logger.info("Analyzing PR for content potential", { title: payload.title });
 
@@ -21,16 +23,43 @@ export const handler: Handlers['AnalyzePR'] = async (event, { logger, emit, stat
     const ai = new GeminiClient(logger);
 
     // Analyze PR
-    const analysis = await ai.analyzePR(payload.title, payload.body);
+    const analysis = await ai.analyzePR(payload.title, payload.body, payload.comments, payload.files);
     logger.info("AI Analysis Complete", { analysis });
+
+    // Store Analyzed Event
+    const eventId = randomUUID();
+    const analyzedEvent: AnalyzedEvent = {
+        id: eventId,
+        title: payload.title,
+        type: 'pr',
+        hypeScore: analysis.hypeScore,
+        analysis,
+        createdAt: new Date().toISOString(),
+        sourceUrl: payload.url
+    };
+    await state.set('recent_events', eventId, analyzedEvent);
 
     // Decision Logic
     if (analysis.hypeScore >= 7) {
         // High Score -> Create Draft immediately
         const draftId = randomUUID();
+        
+        let content = `🚀 ${analysis.category}: ${payload.title}\n\n`;
+        if (analysis.summary) {
+            content += `${analysis.summary}\n\n`;
+        } else {
+            content += `${payload.body || ''}\n\n`;
+        }
+        
+        if (analysis.codeSnippets && analysis.codeSnippets.length > 0) {
+            content += `Check out this code:\n\`\`\`\n${analysis.codeSnippets[0]}\n\`\`\`\n\n`;
+        }
+        
+        content += `Check it out: ${payload.url}`;
+
         const newDraft: Draft = {
             id: draftId,
-            content: `🚀 New Feature: ${payload.title}\n\n${payload.body || ''}\n\nCheck it out: ${payload.url}`,
+            content,
             platform: 'twitter', // Default
             status: 'draft',
             sourceUrl: payload.url,
@@ -53,9 +82,10 @@ export const handler: Handlers['AnalyzePR'] = async (event, { logger, emit, stat
         const itemId = randomUUID();
         const queueItem: WeeklyQueueItem = {
             id: itemId,
-            prTitle: payload.title,
+            title: payload.title,
             contributor: payload.contributor,
             date: new Date().toISOString(),
+            type: 'pr'
         };
 
         // We'll store queue items in a list or collection
