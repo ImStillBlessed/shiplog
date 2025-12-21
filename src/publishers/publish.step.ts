@@ -5,14 +5,14 @@ import { SocialAPI } from "../lib/social-api";
 export const config: EventConfig = {
     name: 'PublishPost',
     type: 'event', // Subscribes to events
-    subscribes: ['post.due'],
+    subscribes: ['post.due', 'post.publish_now'],
     emits: ['post.published', 'post.failed'],
     description: 'Publishes a due post to the configured platform',
     flows: ['draft-flow'],
 };
 
 export const handler: Handlers['PublishPost'] = async (event, { state, logger, emit }) => {
-    const draft = event.data as Draft;
+    const draft = event as Draft;
     logger.info(`Starting publish flow for draft ${draft.id}`, { platform: draft.platform });
 
     const social = new SocialAPI(logger);
@@ -31,8 +31,8 @@ export const handler: Handlers['PublishPost'] = async (event, { state, logger, e
                 externalId = await social.postToDiscord(draft.content);
                 break;
             default:
-                logger.warn(`Unknown platform: ${draft.platform}. Defaulting to Twitter logic.`);
-                externalId = await social.postToTwitter(draft.content);
+                logger.warn(`Unknown platform: ${draft.platform}. Defaulting to Discord logic.`);
+                externalId = await social.postToDiscord(draft.content);
         }
 
         // Update Draft Status to Published

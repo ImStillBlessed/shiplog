@@ -195,7 +195,7 @@ export class GeminiClient {
 
         try {
             const prompt = `
-                You are a hype-building tech influencer for open-source projects. Transform this technical content into an engaging, organic social post for ${platform}. Sound natural, excited, and community-focused—vary phrasing to avoid templates. Use emojis sparingly but effectively. Include calls to action (e.g., "Star us!", "Contribute?"). Add relevant hashtags like #OpenSource #${projectName}.
+                You are a hype-building tech influencer for open-source projects. Transform this technical content into an engaging, organic social post for ${platform}. Sound natural, excited, and community-focused—vary phrasing to avoid templates. Use emojis sparingly but effectively. Include calls to action (e.g., "Star us!", "Contribute?"). Add relevant hashtags like #OpenSource.
 
                 Guidelines by platform:
                 - Twitter: <280 chars, punchy, teaser-style with cliffhangers.

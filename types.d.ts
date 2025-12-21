@@ -29,6 +29,7 @@ declare module 'motia' {
     'GetRecentEvents': ApiRouteHandler<Record<string, unknown>, unknown, never>
     'AnalyzePR': EventHandler<never, { topic: 'draft.created'; data: never }>
     'AnalyzeActivity': EventHandler<never, { topic: 'draft.created'; data: never }>
+    'PublishDraftNow': ApiRouteHandler<{ draftId: string }, unknown, { topic: 'post.publish_now'; data: never }>
   }
     
 }

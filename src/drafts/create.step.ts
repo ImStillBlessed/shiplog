@@ -13,7 +13,7 @@ export const config: ApiRouteConfig = {
     flows: ['draft-flow'],
     bodySchema: z.object({
         content: z.string().min(1, "Content is required"),
-        platform: z.enum(['twitter', 'linkedin', 'discord']).default('twitter'),
+        platform: z.enum(['twitter', 'linkedin', 'discord']).default('discord'),
     }),
 }
 

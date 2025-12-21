@@ -60,7 +60,7 @@ export const handler: Handlers['AnalyzePR'] = async (input, { logger, emit, stat
         const newDraft: Draft = {
             id: draftId,
             content,
-            platform: 'twitter', // Default
+            platform: 'discord', // Default
             status: 'draft',
             sourceUrl: payload.url,
             contributorHandle: payload.contributor,
